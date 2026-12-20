@@ -1,0 +1,5 @@
+# Báo cáo quét cá nhân / dữ liệu máy khách (không push lên Git)
+reports/*
+!reports/.gitkeep
+*.log
+*.tmp
