@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 Add-Type -AssemblyName Microsoft.VisualBasic
@@ -93,6 +93,17 @@ function Clean-BrowserCache {
                     }
                 }
             }
+            # Also clean extension caches inside Storage\ext\*\...\(Cache\Cache_Data|Code Cache|GPUCache|ShaderCache|Service Worker\CacheStorage)
+            $extRoot = Join-Path $prof.FullName "Storage\ext"
+            if (Test-Path -LiteralPath $extRoot) {
+                Get-ChildItem -LiteralPath $extRoot -Directory -Recurse -Force -ErrorAction SilentlyContinue | Where-Object {
+                    $_.Name -in @('Cache_Data', 'Code Cache', 'GPUCache', 'ShaderCache', 'CacheStorage')
+                } | ForEach-Object {
+                    Get-ChildItem -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue | ForEach-Object {
+                        Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+                    }
+                }
+            }
             Write-Log "Đã dọn cache $($br.Name) - $($prof.Name)"
         }
     }
@@ -150,13 +161,19 @@ function Clean-DevCaches {
     Write-Host "=== [5] DỌN CACHE DEV / ĐỒ HỌA (NPM / PIP / ADOBE / GRADLE) ===" -ForegroundColor Cyan
     Write-Host "  a) Dọn npm-cache ($userProf\AppData\Local\npm-cache)"
     Write-Host "  b) Dọn pip cache ($userProf\AppData\Local\pip)"
-    Write-Host "  c) Dọn Adobe Media Cache ($userProf\AppData\Roaming\Adobe\Common)"
+    Write-Host "  c) Dọn Adobe Media Cache (chỉ Media Cache, Media Cache Files, Peak Files — giữ nguyên .mogrt/LUTs)"
     Write-Host "  d) Dọn Gradle caches ($userProf\.gradle\caches)"
     $sub = Read-Host "Chọn a/b/c/d (phím khác để quay lại)"
     switch ($sub.ToLower()) {
         'a' { if (Confirm-Action "Xóa npm-cache?") { Clear-FolderContents "$userProf\AppData\Local\npm-cache" "npm-cache" } }
         'b' { if (Confirm-Action "Xóa pip cache?") { Clear-FolderContents "$userProf\AppData\Local\pip" "pip cache" } }
-        'c' { if (Confirm-Action "Xóa Adobe Media Cache?") { Clear-FolderContents "$userProf\AppData\Roaming\Adobe\Common" "Adobe Common Cache" } }
+        'c' {
+            if (Confirm-Action "Chỉ xóa Media Cache, Media Cache Files & Peak Files trong Adobe\Common?") {
+                Clear-FolderContents "$userProf\AppData\Roaming\Adobe\Common\Media Cache" "Adobe Media Cache"
+                Clear-FolderContents "$userProf\AppData\Roaming\Adobe\Common\Media Cache Files" "Adobe Media Cache Files"
+                Clear-FolderContents "$userProf\AppData\Roaming\Adobe\Common\Peak Files" "Adobe Peak Files"
+            }
+        }
         'd' { if (Confirm-Action "Xóa Gradle caches?") { Clear-FolderContents "$userProf\.gradle\caches" "Gradle Caches" } }
     }
 }
@@ -210,9 +227,32 @@ function Move-DevToDriveD {
             Write-Host "  Không tìm thấy $srcAvd" -ForegroundColor Yellow
             return
         }
+        $srcItem = Get-Item -LiteralPath $srcAvd -Force
+        if ($srcItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            Write-Host "  [Đã dời sẵn] $srcAvd hiện đang là liên kết (junction/symlink) — bỏ qua để tránh vòng lặp." -ForegroundColor Yellow
+            return
+        }
         Write-Host "Lưu ý: Hãy đóng Android Studio & tắt máy ảo trước khi dời!" -ForegroundColor Yellow
-        if (Confirm-Action "Copy $srcAvd sang D:\AndroidAVD và đặt biến môi trường ANDROID_AVD_HOME?") {
-            $dstAvd = "D:\AndroidAVD"
+        $dstAvd = "D:\AndroidAVD"
+        if (Test-Path -LiteralPath $dstAvd) {
+            $dstFiles = @(Get-ChildItem -LiteralPath $dstAvd -File -Recurse -Force -ErrorAction SilentlyContinue)
+            $dstGB = [math]::Round((($dstFiles | Measure-Object Length -Sum).Sum) / 1GB, 2)
+            Write-Host "  [CẢNH BÁO] Thư mục đích $dstAvd ĐÃ TỒN TẠI ($($dstFiles.Count) file, ~$dstGB GB)!" -ForegroundColor Red
+            Write-Host "  [1] Tạo thư mục mới có tên khác (tránh ghi đè dữ liệu cũ)" -ForegroundColor Green
+            Write-Host "  [2] Gộp / ghi đè file trùng vào $dstAvd (chỉ chọn nếu chắc chắn là cùng bộ AVD)" -ForegroundColor Yellow
+            Write-Host "  [0] Hủy thao tác" -ForegroundColor Gray
+            $dupChoice = Read-Host "Chọn (0/1/2)"
+            if ($dupChoice -eq '1') {
+                $i = 2
+                while (Test-Path -LiteralPath "D:\AndroidAVD_$i") { $i++ }
+                $dstAvd = "D:\AndroidAVD_$i"
+                Write-Host "  -> Sẽ dùng thư mục đích mới: $dstAvd" -ForegroundColor Cyan
+            } elseif ($dupChoice -ne '2') {
+                Write-Host "  Đã hủy thao tác." -ForegroundColor Gray
+                return
+            }
+        }
+        if (Confirm-Action "Copy $srcAvd sang $dstAvd và đặt biến môi trường ANDROID_AVD_HOME?") {
             New-Item -ItemType Directory -Path $dstAvd -Force | Out-Null
             Write-Host "  Đang copy AVD sang $dstAvd (có thể mất 1-3 phút)..." -ForegroundColor Cyan
             robocopy "$srcAvd" "$dstAvd" /E /COPY:DAT /R:1 /W:1 | Out-Null
@@ -251,10 +291,14 @@ function Remove-CustomTarget {
     )
     $inAllowedC = $full.StartsWith($userProf + "\", [StringComparison]::OrdinalIgnoreCase)
     $inAllowedD = $full.StartsWith("D:\", [StringComparison]::OrdinalIgnoreCase)
-    $isSys      = ($upper.Contains('\$RECYCLE.BIN') -or $upper.Contains('\SYSTEM VOLUME INFORMATION'))
+    $isSys      = ($upper.Contains('\$RECYCLE.BIN') -or
+                   $upper.Contains('\SYSTEM VOLUME INFORMATION') -or
+                   $upper.Contains('\APPDATA\LOCAL\PROGRAMS\') -or
+                   $upper.Contains('\WINDOWSAPPS\') -or
+                   $upper.Contains('\FLUTTER\BIN\CACHE'))
 
     if (($blockedExact -contains $norm) -or $isSys -or (-not ($inAllowedC -or $inAllowedD))) {
-        Write-Host "  [CHẶN AN TOÀN] Không cho phép xóa thư mục hệ thống hoặc gốc ổ đĩa: $full" -ForegroundColor Red
+        Write-Host "  [CHẶN AN TOÀN] Không cho phép xóa thư mục hệ thống, file cài app/SDK hoặc gốc ổ đĩa: $full" -ForegroundColor Red
         return
     }
     if (-not (Test-Path -LiteralPath $full)) {

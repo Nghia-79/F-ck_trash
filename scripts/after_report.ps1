@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -53,8 +53,17 @@ $dGain       = if ($hasD) { [math]::Round($dNow.Free - $dBeforeFree, 2) } else {
 
 $totalGain = [math]::Round($cGain + $dGain, 2)
 
-# Find latest clean log for this machine if any
-$latestLog = Get-ChildItem -LiteralPath $reportDir -Filter ("{0}_clean_log_*.txt" -f $machine) | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+# Find latest clean log for this machine created AFTER the current baseline scan
+$baselineTime = $null
+if ($base.Timestamp) {
+    try {
+        $baselineTime = [datetime]::ParseExact([string]$base.Timestamp, "yyyyMMdd_HHmmss", [System.Globalization.CultureInfo]::InvariantCulture)
+    } catch { }
+}
+$latestLog = Get-ChildItem -LiteralPath $reportDir -Filter ("{0}_clean_log_*.txt" -f $machine) |
+    Where-Object { -not $baselineTime -or $_.LastWriteTime -ge $baselineTime } |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1
 $logLinesHtml = ""
 if ($latestLog) {
     $lines = Get-Content -LiteralPath $latestLog.FullName -Encoding UTF8 | Select-Object -Last 30

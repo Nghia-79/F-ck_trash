@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -174,8 +174,20 @@ public class UsbDiskScannerV2 {
         if (p.StartsWith(@"C:\WINDOWS")) return true;
         if (p.StartsWith(@"C:\PROGRAM FILES")) return true;
         if (p.StartsWith(@"C:\PROGRAMDATA")) return true;
+        if (p.Contains(@"\APPDATA\LOCAL\PROGRAMS\")) return true;
+        if (p.Contains(@"\WINDOWSAPPS\")) return true;
         if (p.Contains(@"\$RECYCLE.BIN")) return true;
         if (p.Contains(@"\SYSTEM VOLUME INFORMATION")) return true;
+        return false;
+    }
+
+    private bool IsProtectedAppOrSdkPath(string path) {
+        string p = path.ToUpperInvariant();
+        if (p.Contains(@"\APPDATA\LOCAL\PROGRAMS\")) return true;
+        if (p.Contains(@"\RESOURCES\APP\NODE_MODULES")) return true;
+        if (p.Contains(@"\RESOURCES\APP.ASAR")) return true;
+        if (p.Contains(@"\FLUTTER\BIN\CACHE")) return true;
+        if (p.Contains(@"\WINDOWSAPPS\")) return true;
         return false;
     }
 
@@ -270,7 +282,7 @@ public class UsbDiskScannerV2 {
             }
 
             string folderName = di.Name;
-            if (!string.IsNullOrEmpty(folderName) && total.Size >= junkMinBytes) {
+            if (!string.IsNullOrEmpty(folderName) && total.Size >= junkMinBytes && !IsProtectedAppOrSdkPath(path)) {
                 if (junkNames.Contains(folderName) && !(path.ToUpperInvariant().StartsWith(@"C:\WINDOWS\") && !path.ToUpperInvariant().Contains("SOFTWAREDISTRIBUTION") && !folderName.Equals("Temp", StringComparison.OrdinalIgnoreCase))) {
                     JunkDirs.Add(new DiskDirHit {
                         FullPath = path,
@@ -352,12 +364,12 @@ $trackParents = @(
     "D:"
 )
 
-$scanner = New-Object UsbDiskScannerV2 -ArgumentList @(
-    (,$trackParents),
+$scanner = [UsbDiskScannerV2]::new(
+    [string[]]$trackParents,
     [long]($LARGE_FILE_MIN_MB * 1MB),
     [long]($JUNK_MIN_MB * 1MB),
     [long]($STALE_MIN_MB * 1MB),
-    $STALE_DAYS
+    [int]$STALE_DAYS
 )
 
 $rootFolderC = @()
@@ -378,7 +390,7 @@ foreach ($drv in $scanTargets) {
             $collected += [PSCustomObject]@{ Path = $rd.FullName; GB = $gb; Bytes = $sz }
         }
     }
-    $collected = $collected | Sort-Object Bytes -Descending
+    $collected = @($collected | Sort-Object Bytes -Descending)
     $rfiles = @()
     Get-ChildItem -LiteralPath $drv -Force -File | Sort-Object Length -Descending | ForEach-Object {
         $gb = [math]::Round($_.Length / 1GB, 2)
@@ -445,8 +457,11 @@ function Classify-LargeFile($fullPath, $ageDays) {
         $p.StartsWith('C:\WINDOWS\') -or
         $p.StartsWith('C:\PROGRAM FILES\') -or
         $p.StartsWith('C:\PROGRAM FILES (X86)\') -or
+        $p.Contains('\APPDATA\LOCAL\PROGRAMS\') -or
+        $p.Contains('\WINDOWSAPPS\') -or
+        $p.Contains('\FLUTTER\BIN\CACHE\') -or
         $p.Contains('\SYSTEM VOLUME INFORMATION\')) {
-        return @{ Risk = 'RED'; Cat = 'Hệ thống Windows'; Advice = 'KHÔNG xóa tay' }
+        return @{ Risk = 'RED'; Cat = 'Hệ thống / File cài đặt app'; Advice = 'KHÔNG xóa tay' }
     }
     if ($p.Contains('\$RECYCLE.BIN\')) {
         return @{ Risk = 'GREEN'; Cat = 'Thùng rác'; Advice = 'Kiểm tra và dọn Recycle Bin' }
@@ -515,8 +530,26 @@ function Match-RunningProcess($folderPath) {
     return ""
 }
 
+# Deduplicate parent/child junk folders (keep the more specific leaf, e.g. Cache\Cache_Data over Cache)
+$rawJunkSorted = @($scanner.JunkDirs | Sort-Object @{Expression={$_.FullPath.Length};Descending=$true}, @{Expression={$_.SizeBytes};Descending=$true})
+$keptJunkPaths = New-Object 'System.Collections.Generic.List[string]'
+$dedupJunk = New-Object 'System.Collections.Generic.List[object]'
+foreach ($cand in $rawJunkSorted) {
+    $cNorm = $cand.FullPath.TrimEnd('\')
+    $hasKeptChild = $false
+    foreach ($kp in $keptJunkPaths) {
+        if ($kp.StartsWith($cNorm + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            $hasKeptChild = $true
+            break
+        }
+    }
+    if ($hasKeptChild) { continue }
+    $keptJunkPaths.Add($cNorm)
+    $dedupJunk.Add($cand)
+}
+
 $junkDirsList = @()
-foreach ($jd in ($scanner.JunkDirs | Sort-Object SizeBytes -Descending)) {
+foreach ($jd in ($dedupJunk | Sort-Object SizeBytes -Descending)) {
     $ageDays = if ($jd.NewestWriteUtc -ne [DateTime]::MinValue) { [int][math]::Max(0, ($nowUtc - $jd.NewestWriteUtc).TotalDays) } else { 0 }
     $mb = [math]::Round($jd.SizeBytes / 1MB, 1)
     $recentMB = [math]::Round($jd.RecentBytes24h / 1MB, 1)
@@ -575,7 +608,7 @@ $knownChecks = @(
     @{ Name = "File ngủ đông Hibernate (hiberfil.sys)"; Path = "C:\hiberfil.sys"; Type = "file"; Risk = "YELLOW"; Advice = "Nếu không dùng Hibernate có thể tắt bằng mục [6] (powercfg -h off)" },
     @{ Name = "Dữ liệu & Cache Zalo (ZaloData)"; Path = "$userProf\AppData\Roaming\ZaloData"; Type = "dir"; Risk = "YELLOW"; Advice = "Ảnh/file chat Zalo - KHÔNG xóa mù, nên dời sang ổ D trong Cài đặt Zalo" },
     @{ Name = "Cache & Project CapCut"; Path = "$userProf\AppData\Local\CapCut"; Type = "dir"; Risk = "YELLOW"; Advice = "Bộ cài & cache render CapCut - dọn cache trong app hoặc dời sang ổ D" },
-    @{ Name = "Cache Adobe (Media Cache / Common)"; Path = "$userProf\AppData\Roaming\Adobe\Common"; Type = "dir"; Risk = "GREEN"; Advice = "Cache render Premiere/AE/Photoshop, xóa an toàn" },
+    @{ Name = "Cache Adobe (Media Cache / Peak Files)"; Path = "$userProf\AppData\Roaming\Adobe\Common\Media Cache Files"; Type = "dir"; Risk = "GREEN"; Advice = "Cache render Premiere/AE/Photoshop, xóa an toàn bằng mục [5c]" },
     @{ Name = "Máy ảo Android Emulator (.android)"; Path = "$userProf\.android"; Type = "dir"; Risk = "YELLOW"; Advice = "Máy ảo AVD rất nặng - nên dời sang ổ D hoặc xóa AVD cũ" },
     @{ Name = "Docker Desktop WSL Data"; Path = "$userProf\AppData\Local\Docker\wsl"; Type = "dir"; Risk = "YELLOW"; Advice = "Ổ cứng ảo Docker (.vhdx) - chạy docker system prune hoặc dời sang ổ D" },
     @{ Name = "Cache npm (Node.js)"; Path = "$userProf\AppData\Local\npm-cache"; Type = "dir"; Risk = "YELLOW"; Advice = "Cache gói npm - xóa an toàn hoặc dời sang ổ D" },
@@ -663,7 +696,9 @@ $safeKnownTargets = @(
     @{ Path = "C:\Windows\SoftwareDistribution\Download"; Cat = "Cache cập nhật Win"; Reason = "Bộ cài cập nhật Windows đã tải — xóa không ảnh hưởng bản Win hiện tại."; Hint = "Disk Cleanup [4]"; CanCopy = $false },
     @{ Path = "C:\Windows.old"; Cat = "Bản Windows cũ"; Reason = "Bản sao Windows cũ sau nâng cấp — xóa an toàn nếu không định hạ cấp."; Hint = "Disk Cleanup [4]"; CanCopy = $false },
     @{ Path = "C:\`$WinREAgent"; Cat = "Rác Windows Update"; Reason = "Thư mục tạm/sao lưu sau cập nhật Windows — xóa an toàn bằng Disk Cleanup."; Hint = "Disk Cleanup [4]"; CanCopy = $false },
-    @{ Path = "$userProf\AppData\Roaming\Adobe\Common"; Cat = "Cache render Adobe"; Reason = "Cache xem trước của Premiere/AE/Photoshop — app tự tạo lại khi mở dự án."; Hint = "Dùng mục [5c]"; CanCopy = $true },
+    @{ Path = "$userProf\AppData\Roaming\Adobe\Common\Media Cache Files"; Cat = "Cache render Adobe"; Reason = "Cache xem trước của Premiere/AE (giữ nguyên .mogrt/LUTs) — app tự tạo lại khi cần."; Hint = "Dùng mục [5c]"; CanCopy = $true },
+    @{ Path = "$userProf\AppData\Roaming\Adobe\Common\Media Cache"; Cat = "Cache render Adobe"; Reason = "Cache chỉ mục media của Premiere/AE — xóa an toàn."; Hint = "Dùng mục [5c]"; CanCopy = $true },
+    @{ Path = "$userProf\AppData\Roaming\Adobe\Common\Peak Files"; Cat = "Cache sóng âm Adobe"; Reason = "File sóng âm tạm của Premiere/Audition — app tự tạo lại khi mở dự án."; Hint = "Dùng mục [5c]"; CanCopy = $true },
     @{ Path = "$userProf\AppData\Roaming\discord\Cache"; Cat = "Cache Discord"; Reason = "Ảnh/video tạm của Discord — không mất tin nhắn hay tài khoản."; Hint = "Copy → mục [8]"; CanCopy = $true },
     @{ Path = "$userProf\AppData\Roaming\Telegram Desktop\tdata\user_data"; Cat = "Cache Telegram"; Reason = "Media tạm Telegram (dữ liệu gốc vẫn lưu trên cloud)."; Hint = "Copy → mục [8]"; CanCopy = $true },
     @{ Path = "$userProf\AppData\Local\Google\Chrome\User Data\OptGuideOnDeviceModel"; Cat = "Model AI ngầm Chrome"; Reason = "Model AI Chrome tự tải ngầm (~4 GB) — không dùng AI tích hợp thì xóa thoải mái."; Hint = "Copy → mục [8]"; CanCopy = $true }
@@ -908,7 +943,7 @@ foreach ($jd in ($junkDirsList | Select-Object -First 40)) {
     $procTxt = if ($jd.ProcMatch -ne "") { " &bull; App: <strong>$(Esc-Html $jd.ProcMatch)</strong>" } else { "" }
     $jsPath  = ($jd.Path -replace '\\','\\' -replace "'","\'")
     $uPath = $jd.Path.ToUpperInvariant()
-    $isLockedJunk = ($uPath.StartsWith('C:\WINDOWS\') -or $uPath.StartsWith('C:\PROGRAM FILES') -or $uPath.StartsWith('C:\PROGRAMDATA') -or $uPath.Contains('\$RECYCLE.BIN') -or $uPath.Contains('\SYSTEM VOLUME INFORMATION'))
+    $isLockedJunk = ($uPath.StartsWith('C:\WINDOWS\') -or $uPath.StartsWith('C:\PROGRAM FILES') -or $uPath.StartsWith('C:\PROGRAMDATA') -or $uPath.Contains('\APPDATA\LOCAL\PROGRAMS\') -or $uPath.Contains('\WINDOWSAPPS\') -or $uPath.Contains('\FLUTTER\BIN\CACHE') -or $uPath.Contains('\$RECYCLE.BIN') -or $uPath.Contains('\SYSTEM VOLUME INFORMATION'))
     $junkActionCell = if ($isLockedJunk) {
         "<span class='badge red' title='Thư mục hệ thống - không cho phép copy để xóa'>Đã khóa</span>"
     } else {
@@ -946,12 +981,13 @@ if (-not $staleRowsHtml) {
 }
 
 function Build-RootBars($list) {
-    if (-not $list -or $list.Count -eq 0) { return "<div class='muted'>Không có dữ liệu</div>" }
-    $max = $list[0].GB
+    $arr = @($list | Where-Object { $null -ne $_ })
+    if ($arr.Count -eq 0) { return "<div class='muted'>Không có dữ liệu</div>" }
+    $max = [double]$arr[0].GB
     if ($max -le 0) { $max = 1 }
     $out = ""
-    foreach ($rf in ($list | Select-Object -First 8)) {
-        $w = [math]::Min(100, [math]::Round(($rf.GB / $max) * 100, 1))
+    foreach ($rf in ($arr | Select-Object -First 8)) {
+        $w = [math]::Min(100, [math]::Round(([double]$rf.GB / $max) * 100, 1))
         $out += "<div class='bar-row'><div class='bar-label'>$(Esc-Html $rf.Path)</div><div class='bar-track'><div class='bar-fill' style='width:$w%'></div></div><div class='bar-val'>$($rf.GB) GB</div></div>"
     }
     return $out
@@ -1176,13 +1212,31 @@ $html = @"
     document.getElementById('lfCount').textContent = shown;
   }
   function copyPath(txt, btn) {
-    navigator.clipboard.writeText(txt).then(() => {
+    const done = () => {
       const old = btn.textContent;
       btn.textContent = 'Đã copy';
       setTimeout(() => btn.textContent = old, 1200);
-    }).catch(() => {
+    };
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) { done(); return; }
+      } catch (e) { }
       prompt('Copy đường dẫn này:', txt);
-    });
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(txt).then(done).catch(fallback);
+    } else {
+      fallback();
+    }
   }
 </script>
 </body>
