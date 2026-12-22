@@ -10,7 +10,7 @@ Designed to **quickly scan drives `C:\` and `D:\`**, surface **large files, auto
 ## Key Features (v2.1)
 
 - **Multi-threaded scanner for `C:\` and `D:\` (100% read-only):** never modifies or deletes any file during a scan.
-- **Priority Section #1 — `Safe to Delete Now`:** isolates temporary files (`Temp`), crash dumps (`CrashDumps`/`CrashReports`/`WER`), regenerable app/browser caches, and Windows Update leftovers (`SoftwareDistribution\Download`, `Windows.old`, `$WinREAgent`) — **no impact on system functionality or logins, and zero personal user data**.
+- **Priority Section #1 — `Safe to Delete Now`:** isolates temporary files (`Temp`), crash dumps (`CrashDumps`/`CrashReports`/`WER`), regenerable app/browser caches, and Windows Update leftovers (`SoftwareDistribution\Download`, `Windows.old`) — **no impact on system functionality or logins, and zero personal user data**. *(`C:\$WinREAgent` is managed by Windows for WinRE updates and is not removed by Disk Cleanup, so it is kept as a separate Yellow note.)*
 - **Interactive large-file filter (`≥ 100 MB`):** search by filename/extension (`.mp4`, `.zip`, `.iso`, `.tmp`, ...), filter by drive (**`C:` / `D:`**), risk level (**Green / Yellow / Red**), age (**`> 180 days`**), and copy paths with one click (automatically **Locked** for system/app paths).
 - **Auto-generated junk / cache / dev-build detection (`≥ 50 MB`):** tracks bytes written in the **last 24 hours**, matches paths against **running processes**, and **deduplicates** parent/child entries (e.g. won't list both `Cache` and `Cache\Cache_Data`).
 - **App & SDK installation protection:** automatically excludes / locks `AppData\Local\Programs\`, `WindowsApps\`, `\resources\app\node_modules`, and `flutter\bin\cache` in both the scan report and the `[8]` delete guardrail.
@@ -88,7 +88,7 @@ Copy the entire `don-rac-cuoi-nam/` folder onto a USB drive, plug it into the ta
 | **`[1]`** | Clean `User Temp`, `Windows Temp`, `CrashDumps` | 100% safe; locked files in use are skipped automatically |
 | **`[2]`** | Clean browser caches (Chrome, Edge, Cốc Cốc) | Close browsers first; also cleans **`Storage\ext`** extension caches; **keeps passwords & logins** |
 | **`[3]`** | Empty Recycle Bin (C & D) | Run only after confirming nothing important is in the Recycle Bin |
-| **`[4]`** | Disk Cleanup (`a`) / DISM WinSxS (`b` — Admin) | Cleans old Windows Update files, `Windows.old`, `$WinREAgent` |
+| **`[4]`** | Disk Cleanup (`a`) / DISM WinSxS (`b` — Admin) | Cleans old Windows Update files, `Windows.old`, `Delivery Optimization` |
 | **`[5]`** | Clean Dev / Creative caches (`npm`, `pip`, `Adobe`, `Gradle`) | `[5c]` only deletes `Media Cache`, `Media Cache Files` & `Peak Files` (preserves `.mogrt`/LUTs); `npm`/`pip`/`Gradle` re-download when needed |
 | **`[6]`** | Disable / Enable Hibernate (`C:\hiberfil.sys`) | Requires Admin; frees 3–8 GB if Hibernate is unused |
 | **`[7]`** | Move heavy dev data to `D:\` (`npm-cache`, Android AVD) | Checks `ReparsePoint` (avoids junction loops) and **warns if the destination folder already exists on `D:\`** (rename / merge / cancel); never deletes the original automatically |

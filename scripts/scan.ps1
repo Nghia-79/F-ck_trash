@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -455,6 +455,7 @@ function Classify-LargeFile($fullPath, $ageDays) {
 
     if ($name -in @('pagefile.sys','hiberfil.sys','swapfile.sys') -or
         $p.StartsWith('C:\WINDOWS\') -or
+        $p.StartsWith('C:\$WINREAGENT\') -or
         $p.StartsWith('C:\PROGRAM FILES\') -or
         $p.StartsWith('C:\PROGRAM FILES (X86)\') -or
         $p.Contains('\APPDATA\LOCAL\PROGRAMS\') -or
@@ -599,7 +600,7 @@ $staleDirsList = $staleDirsList | Sort-Object MB -Descending | Select-Object -Fi
 $knownChecks = @(
     @{ Name = "Thư mục .git nằm nhầm ở User Home"; Path = "$userProf\.git"; Type = "dir"; Risk = "GREEN"; Advice = "Kiểm tra xem có phải lỡ tay git init không (thường là rác)" },
     @{ Name = "Windows.old (Bản Windows cũ)"; Path = "C:\Windows.old"; Type = "dir"; Risk = "GREEN"; Advice = "Xóa an toàn bằng Disk Cleanup nếu không cần hạ cấp Win" },
-    @{ Name = "WinREAgent (Rác sau Windows Update)"; Path = "C:\`$WinREAgent"; Type = "dir"; Risk = "GREEN"; Advice = "File tạm/backup sau update, có thể dọn bằng Disk Cleanup" },
+    @{ Name = "WinREAgent (Bản sao lưu cập nhật WinRE)"; Path = "C:\`$WinREAgent"; Type = "dir"; Risk = "YELLOW"; Advice = "Windows tự quản lý sau cập nhật WinRE — Disk Cleanup không xóa, không nên xóa tay" },
     @{ Name = "Windows Update Download Cache"; Path = "C:\Windows\SoftwareDistribution\Download"; Type = "dir"; Risk = "GREEN"; Advice = "Cache tải bản cập nhật Windows, xóa an toàn" },
     @{ Name = "Thư mục Temp của User"; Path = "$userProf\AppData\Local\Temp"; Type = "dir"; Risk = "GREEN"; Advice = "File tạm của ứng dụng, xóa an toàn" },
     @{ Name = "Thư mục Temp hệ thống Windows"; Path = "C:\Windows\Temp"; Type = "dir"; Risk = "GREEN"; Advice = "File tạm hệ thống, xóa an toàn" },
@@ -695,7 +696,6 @@ $safeKnownTargets = @(
     @{ Path = "$userProf\AppData\Local\CrashDumps"; Cat = "Báo cáo lỗi (Dump)"; Reason = "File ghi lại lỗi cũ của ứng dụng — không cần cho hoạt động máy."; Hint = "Dùng mục [1]"; CanCopy = $false },
     @{ Path = "C:\Windows\SoftwareDistribution\Download"; Cat = "Cache cập nhật Win"; Reason = "Bộ cài cập nhật Windows đã tải — xóa không ảnh hưởng bản Win hiện tại."; Hint = "Disk Cleanup [4]"; CanCopy = $false },
     @{ Path = "C:\Windows.old"; Cat = "Bản Windows cũ"; Reason = "Bản sao Windows cũ sau nâng cấp — xóa an toàn nếu không định hạ cấp."; Hint = "Disk Cleanup [4]"; CanCopy = $false },
-    @{ Path = "C:\`$WinREAgent"; Cat = "Rác Windows Update"; Reason = "Thư mục tạm/sao lưu sau cập nhật Windows — xóa an toàn bằng Disk Cleanup."; Hint = "Disk Cleanup [4]"; CanCopy = $false },
     @{ Path = "$userProf\AppData\Roaming\Adobe\Common\Media Cache Files"; Cat = "Cache render Adobe"; Reason = "Cache xem trước của Premiere/AE (giữ nguyên .mogrt/LUTs) — app tự tạo lại khi cần."; Hint = "Dùng mục [5c]"; CanCopy = $true },
     @{ Path = "$userProf\AppData\Roaming\Adobe\Common\Media Cache"; Cat = "Cache render Adobe"; Reason = "Cache chỉ mục media của Premiere/AE — xóa an toàn."; Hint = "Dùng mục [5c]"; CanCopy = $true },
     @{ Path = "$userProf\AppData\Roaming\Adobe\Common\Peak Files"; Cat = "Cache sóng âm Adobe"; Reason = "File sóng âm tạm của Premiere/Audition — app tự tạo lại khi mở dự án."; Hint = "Dùng mục [5c]"; CanCopy = $true },

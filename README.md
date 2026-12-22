@@ -10,7 +10,7 @@ Thiết kế dành cho nhu cầu **quét nhanh ổ `C:\` & `D:\`**, lọc ra **f
 ## Tính năng nổi bật (v2.1)
 
 - **Quét đa luồng cả ổ `C:\` và `D:\` (chỉ đọc 100%):** không tự ý sửa hay xóa bất kỳ file nào khi quét.
-- **Mục ưu tiên số 1 — `Nên xóa an toàn ngay`:** lọc riêng file tạm (`Temp`), báo cáo lỗi (`CrashDumps`/`CrashReports`/`WER`), cache ứng dụng/trình duyệt tự tái tạo, rác cập nhật Windows (`SoftwareDistribution\Download`, `Windows.old`, `$WinREAgent`) — **không ảnh hưởng chức năng máy, không mất đăng nhập và tuyệt đối không chứa dữ liệu cá nhân**.
+- **Mục ưu tiên số 1 — `Nên xóa an toàn ngay`:** lọc riêng file tạm (`Temp`), báo cáo lỗi (`CrashDumps`/`CrashReports`/`WER`), cache ứng dụng/trình duyệt tự tái tạo, rác cập nhật Windows (`SoftwareDistribution\Download`, `Windows.old`) — **không ảnh hưởng chức năng máy, không mất đăng nhập và tuyệt đối không chứa dữ liệu cá nhân**. *(Riêng `C:\$WinREAgent` do Windows tự quản lý, không phải Disk Cleanup nên đã tách sang nhóm Vàng cảnh báo riêng.)*
 - **Bảng lọc file lớn tương tác (`≥ 100 MB`):** tìm kiếm theo tên/đuôi file (`.mp4`, `.zip`, `.iso`, `.tmp`, ...), lọc theo ổ **`C:` / `D:`**, mức độ (**Xanh / Vàng / Đỏ**), tuổi file (**`> 180 ngày`**) và nút **`Copy`** đường dẫn (tự động **`Đã khóa`** đối với file/thư mục hệ thống).
 - **Phát hiện thư mục tự sinh rác / Cache / Build Dev (`≥ 50 MB`):** thống kê dung lượng mới ghi trong **24 giờ gần nhất**, đối chiếu với tên **chương trình đang chạy**, và tự **lọc trùng** thư mục cha/con (ví dụ không in đúp `Cache` và `Cache\Cache_Data`).
 - **Bảo vệ file cài đặt app & SDK:** tự động loại trừ / khóa **`Đã khóa`** đối với `AppData\Local\Programs\`, `WindowsApps\`, `\resources\app\node_modules` và `flutter\bin\cache` ở cả báo cáo quét lẫn rào chắn xóa `[8]`.
@@ -88,7 +88,7 @@ Chép toàn bộ thư mục `don-rac-cuoi-nam/` vào USB, cắm vào máy khách
 | **`[1]`** | Dọn `User Temp`, `Windows Temp`, `CrashDumps` | An toàn 100%, file đang dùng tự bỏ qua |
 | **`[2]`** | Dọn cache trình duyệt (Chrome, Edge, Cốc Cốc) | Nên đóng trình duyệt trước; dọn cả cache profile lẫn **`Storage\ext`** (extension), **giữ nguyên mật khẩu & đăng nhập** |
 | **`[3]`** | Dọn sạch Thùng rác (`Recycle Bin`) cả ổ C & D | Chỉ chạy sau khi khách đã kiểm tra kỹ Thùng rác |
-| **`[4]`** | Disk Cleanup (`a`) / DISM WinSxS (`b` — cần Admin) | Dọn file cập nhật Windows cũ, `Windows.old`, `$WinREAgent` |
+| **`[4]`** | Disk Cleanup (`a`) / DISM WinSxS (`b` — cần Admin) | Dọn file cập nhật Windows cũ, `Windows.old`, `Delivery Optimization` |
 | **`[5]`** | Dọn cache Dev / Đồ họa (`npm`, `pip`, `Adobe`, `Gradle`) | Mục `[5c]` chỉ xóa `Media Cache`, `Media Cache Files` & `Peak Files` (giữ nguyên `.mogrt`/LUTs); `npm`/`pip`/`Gradle` sẽ tải lại khi build |
 | **`[6]`** | Tắt / Bật Hibernate (`C:\hiberfil.sys`) | Cần Admin; giải phóng 3–8 GB nếu không dùng chế độ ngủ đông |
 | **`[7]`** | Dời thư mục nặng sang `D:\` (`npm-cache`, Android AVD) | Kiểm tra `ReparsePoint` (tránh vòng lặp junction) và **cảnh báo khi thư mục đích trên `D:\` đã tồn tại** (cho chọn đổi tên mới / gộp / hủy); không tự xóa bản cũ |
