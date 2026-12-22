@@ -1,5 +1,7 @@
 # Bộ Công Cụ Dọn Rác Cuối Năm (v2.1)
 
+**Tiếng Việt** | [English](README.en.md)
+
 Bộ công cụ chạy trực tiếp trên **Windows 10 / 11** (qua **USB** hoặc **tải từ GitHub**) mà **không cần cài đặt thêm phần mềm**.  
 Thiết kế dành cho nhu cầu **quét nhanh ổ `C:\` & `D:\`**, lọc ra **file lớn / rác tự sinh / thư mục bỏ lâu**, phân loại rõ mức độ an toàn để người dùng hoặc kỹ thuật viên dễ duyệt và dọn sạch cuối năm.
 
@@ -38,7 +40,8 @@ don-rac-cuoi-nam/
 │   ├── <Máy>_clean_log_<Ngày>.txt
 │   └── <Máy>_<Ngày>_ket_qua.html
 ├── .gitignore                  # Không đẩy dữ liệu quét cá nhân lên GitHub
-└── README.md
+├── README.md                   # Hướng dẫn tiếng Việt
+└── README.en.md                # Hướng dẫn tiếng Anh
 ```
 
 ---
