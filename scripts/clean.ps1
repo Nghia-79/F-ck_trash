@@ -321,20 +321,50 @@ function Remove-CustomTarget {
             } else {
                 [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($full, 'OnlyErrorDialogs', 'SendToRecycleBin')
             }
-            Write-Host "  -> Đã đẩy vào Thùng rác (an toàn)!" -ForegroundColor Green
-            Write-Host "     (Lưu ý: dung lượng chỉ trống thêm sau khi dọn Thùng rác [3]; báo cáo HTML là ảnh chụp lúc quét nên chỉ đổi khi quét lại.)" -ForegroundColor DarkGray
-            Write-Log "Chuyển vào Recycle Bin: $full"
+            if (Test-Path -LiteralPath $full) {
+                Write-Host "  [THẤT BẠI] Không thể chuyển vào Thùng rác (vẫn còn tồn tại): $full" -ForegroundColor Red
+                if (-not (Test-IsAdmin)) {
+                    Write-Host "     Gợi ý: Chuột phải 2_Clean_Tool.bat -> Run as administrator rồi thử lại." -ForegroundColor Yellow
+                }
+                Write-Log "THẤT BẠI chuyển vào Recycle Bin: $full"
+            } else {
+                Write-Host "  -> Đã đẩy vào Thùng rác (an toàn)!" -ForegroundColor Green
+                Write-Host "     (Lưu ý: dung lượng chỉ trống thêm sau khi dọn Thùng rác [3]; báo cáo HTML là ảnh chụp lúc quét nên chỉ đổi khi quét lại.)" -ForegroundColor DarkGray
+                Write-Log "Chuyển vào Recycle Bin: $full"
+            }
         } catch {
-            Write-Host "  [Lỗi] Không thể chuyển vào Thùng rác: $($_.Exception.Message)" -ForegroundColor Red
+            Write-Host "  [THẤT BẠI] Không thể chuyển vào Thùng rác: $($_.Exception.Message)" -ForegroundColor Red
+            if (-not (Test-IsAdmin)) {
+                Write-Host "     Gợi ý: Thử chuột phải 2_Clean_Tool.bat -> Run as administrator, hoặc chọn [X] để xóa trực tiếp." -ForegroundColor Yellow
+            } else {
+                Write-Host "     Gợi ý: File có thể đang bị khóa hoặc có thuộc tính đặc biệt — thử chọn [X] để xóa trực tiếp." -ForegroundColor Yellow
+            }
+            Write-Log "THẤT BẠI chuyển vào Recycle Bin ($full): $($_.Exception.Message)"
         }
     } elseif ($mode -eq 'X' -or $mode -eq 'x') {
         $confirmText = Read-Host "Nhập chính xác từ 'XOA' để xóa vĩnh viễn"
         if ($confirmText -ceq "XOA") {
-            Write-Log "Xóa vĩnh viễn thủ công: $full"
-            Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction Continue
+            Write-Log "Thử xóa vĩnh viễn thủ công: $full"
+            $delErr = $null
+            try {
+                Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction Stop
+            } catch {
+                $delErr = $_.Exception.Message
+            }
             $after = Get-DriveFreeGB $drvLetter
-            Write-Host ("  -> Hoàn tất! Ổ {0} trống: {1} GB (+{2} GB)" -f $drvLetter, $after, [math]::Round($after - $before, 2)) -ForegroundColor Green
-            Write-Log ("Đã xóa vĩnh viễn {0} | Ổ {1}: {2} GB -> {3} GB" -f $full, $drvLetter, $before, $after)
+            if (Test-Path -LiteralPath $full) {
+                Write-Host "  [THẤT BẠI] Chưa xóa được: $full" -ForegroundColor Red
+                if ($delErr) { Write-Host "     Lý do: $delErr" -ForegroundColor Red }
+                if (-not (Test-IsAdmin)) {
+                    Write-Host "     Gợi ý: Chuột phải 2_Clean_Tool.bat -> Run as administrator rồi thử lại." -ForegroundColor Yellow
+                } else {
+                    Write-Host "     Gợi ý: File/thư mục có thể đang bị ứng dụng khác giữ khóa hoặc có thuộc tính hệ thống (ReadOnly/System)." -ForegroundColor Yellow
+                }
+                Write-Log ("THẤT BẠI xóa vĩnh viễn {0} | Ổ {1}: {2} GB -> {3} GB | Lỗi: {4}" -f $full, $drvLetter, $before, $after, $delErr)
+            } else {
+                Write-Host ("  -> Đã xóa xong! Ổ {0} trống: {1} GB (+{2} GB)" -f $drvLetter, $after, [math]::Round($after - $before, 2)) -ForegroundColor Green
+                Write-Log ("Đã xóa vĩnh viễn {0} | Ổ {1}: {2} GB -> {3} GB" -f $full, $drvLetter, $before, $after)
+            }
         } else {
             Write-Host "  Đã hủy thao tác." -ForegroundColor Gray
         }
@@ -345,7 +375,7 @@ function Remove-CustomTarget {
 
 # --- Main Loop ---
 $initD = Get-DFreeGB
-Write-Log ("Khởi động Clean Tool v2.0 | Admin: {0} | Ổ C: {1} GB | Ổ D: {2} GB" -f (Test-IsAdmin), (Get-CFreeGB), $initD)
+Write-Log ("Khởi động Clean Tool v2.1 | Admin: {0} | Ổ C: {1} GB | Ổ D: {2} GB" -f (Test-IsAdmin), (Get-CFreeGB), $initD)
 
 while ($true) {
     $cFree = Get-CFreeGB
@@ -378,7 +408,7 @@ while ($true) {
         '7' { Move-DevToDriveD }
         '8' { Remove-CustomTarget }
         '0' {
-            Write-Log ("Thoát Clean Tool v2.0 | Ổ C cuối: {0} GB | Ổ D cuối: {1} GB" -f (Get-CFreeGB), (Get-DFreeGB))
+            Write-Log ("Thoát Clean Tool v2.1 | Ổ C cuối: {0} GB | Ổ D cuối: {1} GB" -f (Get-CFreeGB), (Get-DFreeGB))
             Write-Host "Log đã lưu tại: $logFile" -ForegroundColor Yellow
             break
         }
