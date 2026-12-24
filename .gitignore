@@ -3,3 +3,9 @@ reports/*
 !reports/.gitkeep
 *.log
 *.tmp
+
+# Ảnh slide giới thiệu / TikTok (không push lên Git)
+tiktok_slides/
+**/tiktok_slides/
+tiktok_*.jpg
+tiktok_*.png
